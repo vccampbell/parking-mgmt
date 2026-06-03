@@ -1,0 +1,11 @@
+{
+  "locationId": "00000000-0000-0000-0000-000000000000",
+  "customerName": "",
+  "customerPhone": "+10000000000",
+  "duration": 720,
+  "validationCode": "xxxxx",
+  "vehicleTag": "ABC123",
+  "vehicleState": "SC",
+  "vehicleModel": "00000000-0000-0000-0000-000000000000",
+  "tosAccepted": true
+}
