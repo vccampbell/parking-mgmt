@@ -55,8 +55,10 @@ notepad payload.json
 templates: `.env` from [`.env.example`](.env.example) (URL, endpoint, and every
 setting/default) and `payload.json` from
 [`payload.example.json`](payload.example.json) (the JSON body sent with the
-POST; path configurable via `PARKING_REQUEST_BODY_FILE`). The auth token
-(`token.json`) is **not** templated — see below.
+POST; path configurable via `PARKING_REQUEST_BODY_FILE`). See
+[The request payload](#the-request-payload-payloadjson) for what each field means
+and how to capture it. The auth token (`token.json`) is **not** templated — see
+below.
 
 ## Authentication
 
@@ -76,6 +78,11 @@ daily job reads the JWT's `exp` claim and will:
 - **warn** in the logs when the token is within 7 days of expiry, and
 - **fail fast** (exit 1, clear message) once it has expired — instead of a
   cryptic `401` mid-run.
+
+> **Your first token:** before the login flow is wired up (it needs
+> `PARKING_AUTH_URL`, discovered below), the quickest way to get a working JWT is
+> to lift it straight from your browser's network traffic — see
+> [Capturing the values from your browser](#capturing-the-values-from-your-browser).
 
 ### Refreshing the token (login)
 
@@ -118,6 +125,63 @@ goes to your phone; you just reply to the bot with the 6 digits.
 > Auto-refresh fires at the scheduled run time, so reply when you get the DM. The
 > 7-day heads-up means you can refresh in advance and rarely get pinged at 6:30am.
 > A dry run never triggers a refresh or an SMS.
+
+## The request payload (`payload.json`)
+
+`payload.json` is the JSON body sent **verbatim** with the daily POST (see
+[`payload.example.json`](payload.example.json)). The tool does not build or
+validate these fields — it sends whatever you put here — so they must match what
+the PMC web app sends when you start a session by hand. The fields fall into two
+groups.
+
+**Shared — the same for everyone parking at that location** (set once, rarely change):
+
+| Field | Meaning |
+|---|---|
+| `locationId` | UUID of the parking location/facility. |
+| `validationCode` | The location's validation code. |
+| `vehicleModel` | UUID drawn from PMC's shared make/model catalog (pick the one matching your vehicle). |
+| `tosAccepted` | Terms-of-service acknowledgement; always `true`. |
+
+**Yours — identify you and your vehicle:**
+
+| Field | Meaning |
+|---|---|
+| `customerName` | Your name. May be left `""`. |
+| `customerPhone` | Your mobile number in E.164 form (e.g. `+15551234567`). |
+| `vehicleTag` | License plate. |
+| `vehicleState` | Two-letter state of the plate (e.g. `SC`). |
+| `duration` | Session length in **minutes** (e.g. `720` = 12 hours). |
+
+### Capturing the values from your browser
+
+The reliable way to fill in both `payload.json` **and** your first `token.json`
+is to watch the real request the PMC web app makes when you start a session
+manually, using your browser's developer tools:
+
+1. Open the PMC site in your browser and sign in.
+2. Open DevTools (**F12**) and select the **Network** tab. Enable **Preserve
+   log** so requests survive page navigation.
+3. Start a parking session by hand, exactly as you normally would.
+4. In the Network list, click the **POST** that creates the session (the one
+   whose response is the confirmation). From that single request you can read
+   everything this tool needs:
+   - **Request URL** → split into `PARKING_API_BASE_URL` + `PARKING_API_ENDPOINT`
+     in `.env`.
+   - **Request Headers → `Authorization: Bearer <JWT>`** → the JWT for
+     `token.json`. Drop the `Bearer ` prefix and store it as
+     `{ "authToken": "<JWT>" }`.
+   - **Request Payload** (the JSON body) → copy field-for-field into
+     `payload.json`.
+   - **Response** → the same body this tool will save under `data\`.
+5. While you're in the Network tab, the login calls (`sendCustomerOTP` /
+   `verifyCustomerOTP`) show up as their own POSTs when you sign in — their URL
+   is your `PARKING_AUTH_URL`, used by the
+   [login command](#refreshing-the-token-login) for hands-off refresh.
+
+> Capture these once. After that the scheduled job replays the same payload every
+> weekday and only the **token** needs periodic refreshing; the shared-location
+> fields (`locationId`, `validationCode`) change rarely, if ever.
 
 ## Run manually
 
